@@ -1,0 +1,33 @@
+const {JSDOM}=require('./build/domcheck/node_modules/jsdom');
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const script=fs.readFileSync('assets/summary.js','utf8');
+function parse(kind,html){
+ const dom=new JSDOM(html,{runScripts:'outside-only'});
+ Object.defineProperty(dom.window.document,'readyState',{value:'complete'});
+ const value=JSON.parse(JSON.stringify(dom.window.eval(script)(kind)));
+ dom.window.close();
+ return value;
+}
+const one='<li data="/x?courseId=32&amp;clazzId=70&amp;taskrefId=1"><div role="option" aria-label="作业名称作业5.1 定积分概念作业状态未提交所属课程【26秋】高...剩余时间剩余59小时18分钟"></div></li>';
+const two='<li data="/x?courseId=12&amp;taskrefId=2"><div role="option"><p>测试报告</p><span class="status">待批阅</span><span>《生物》</span><span class="fr">剩余44小时56分钟</span></div></li>';
+const list=parse('work','<ul class="nav">'+one+one+two+'<li>未知页面格式</li></ul>');
+assert.equal(list.rows.length,2);
+assert.deepEqual(list.rows[0],{title:'作业5.1 定积分概念',status:'未提交',courseId:'32',classId:'70',ref:'1',time:'剩余59小时18分钟',name:'【26秋】高...'});
+assert.equal(list.rows[1].status,'待批阅');
+assert.equal(list.rows[1].name,'生物');
+assert.equal(list.skipped,1);
+const exams=parse('exam','<ul class="ks_list"><li><dl aria-label="考试名称：理论测试; 考试状态：未交; 剩余时间：剩余419小时18分钟"></dl></li><li><dl><dt>第二次考试</dt><dd>2026-12-20 09:00 至 2026-12-20 11:00</dd></dl><span class="ks_state">未开始</span></li></ul>');
+assert.equal(exams.rows[0].time,'剩余419小时18分钟');
+assert.equal(exams.rows[0].title,'理论测试');
+assert.equal(exams.rows[0].status,'未交');
+assert.equal(exams.rows[1].time,'截止 2026-12-20 09:00 至 2026-12-20 11:00');
+assert.equal(parse('names','<pre>{"channelList":[{"content":{"course":{"data":[{"id":"32","name":"高等数学"}]}}}]}</pre>').names['32'],'高等数学');
+assert.equal(parse('work','<input type=password>').login,true);
+assert.equal(parse('exam','<div>正在加载</div>').rows,undefined);
+assert.equal(parse('work','<div>暂无作业</div>').rows.length,0);
+const many=Array.from({length:68},(_,i)=>'<li onclick="goTask()" data="?courseId=3&taskrefId='+(i+1)+'"><div role="option"><p>作业'+i+'</p><span>'+(i<15?'未提交':'已交')+'</span><span class="fr">'+(i<6?'剩余20小时18分钟':'')+'</span></div></li>');
+const all=parse('work','<ul>'+many.join('')+'</ul>');
+assert.equal(all.rows.length,68);
+assert.equal(all.rows.filter(r=>r.status==='未提交').length,15);
+assert.equal(all.rows.filter(r=>r.time).length,6);
+console.log('Summary page tests passed');
